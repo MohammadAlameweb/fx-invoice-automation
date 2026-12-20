@@ -1,0 +1,78 @@
+{
+  "name": "Multi-Currency FX & Invoice Automation",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "1a2b3c4d-0001-4000-8000-000000000001",
+      "name": "When clicking 'Execute workflow'",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "f1", "name": "invoice_id", "value": "INV-2026-007", "type": "string" },
+            { "id": "f2", "name": "client", "value": "Helios Aerospace SAS", "type": "string" },
+            { "id": "f3", "name": "issue_date", "value": "2026-12-20", "type": "string" },
+            { "id": "f4", "name": "due_date", "value": "2027-01-10", "type": "string" },
+            { "id": "f5", "name": "currency", "value": "EUR", "type": "string" },
+            { "id": "f6", "name": "amount", "value": 3250, "type": "number" },
+            { "id": "f7", "name": "status", "value": "Pending", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1a2b3c4d-0002-4000-8000-000000000002",
+      "name": "Sample Incoming Invoice",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [240, 0]
+    },
+    {
+      "parameters": {
+        "url": "https://api.frankfurter.dev/v1/latest?base=USD",
+        "options": {}
+      },
+      "id": "1a2b3c4d-0003-4000-8000-000000000003",
+      "name": "Fetch Live FX Rates (API)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const invoice = $('Sample Incoming Invoice').first().json;\nconst fxData = $input.first().json;\nconst rates = fxData.rates || {};\nrates.USD = 1.0;\n\nconst currency = String(invoice.currency || 'USD').trim().toUpperCase();\nconst amount = Number(invoice.amount) || 0;\nconst rate = rates[currency];\n\nif (!rate) {\n  throw new Error('Unsupported currency: ' + currency);\n}\n\nconst usdEquivalent = Math.round((amount / rate) * 100) / 100;\n\nreturn [{\n  json: {\n    invoice_id: invoice.invoice_id,\n    client: invoice.client,\n    issue_date: invoice.issue_date,\n    due_date: invoice.due_date,\n    currency: currency,\n    amount: amount,\n    fx_rate: rate,\n    usd_equivalent: usdEquivalent,\n    fx_date: fxData.date,\n    status: invoice.status,\n    source: 'n8n Cloud Workflow'\n  }\n}];"
+      },
+      "id": "1a2b3c4d-0004-4000-8000-000000000004",
+      "name": "Validate & Convert to USD",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://script.google.com/macros/s/YOUR_WEB_APP_DEPLOYMENT_ID/exec",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "1a2b3c4d-0005-4000-8000-000000000005",
+      "name": "Log to Google Sheets Webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [960, 0]
+    }
+  ],
+  "connections": {
+    "When clicking 'Execute workflow'": { "main": [[{ "node": "Sample Incoming Invoice", "type": "main", "index": 0 }]] },
+    "Sample Incoming Invoice": { "main": [[{ "node": "Fetch Live FX Rates (API)", "type": "main", "index": 0 }]] },
+    "Fetch Live FX Rates (API)": { "main": [[{ "node": "Validate & Convert to USD", "type": "main", "index": 0 }]] },
+    "Validate & Convert to USD": { "main": [[{ "node": "Log to Google Sheets Webhook", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" }
+}
